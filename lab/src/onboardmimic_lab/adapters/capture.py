@@ -6,6 +6,9 @@ from ..contracts import validate_spec
 
 def capture_adapter(config):
     name = config.get('capture_adapter')
+    if name == 'g1d-unifolm-v1':
+        from .g1d_capture import G1DCapture
+        return G1DCapture()
     if name in ('reference-v1', 'sonic-native-v2'):
         from .reference_capture import ReferenceCapture
         adapter = ReferenceCapture()
@@ -21,7 +24,10 @@ def validate_capture_config(value, base=None):
         if key in config:
             config[key] = str((base/Path(config[key]).expanduser()).resolve())
     if 'root' not in config: raise ValueError('dataset root is required')
-    if 'controller_spec_file' in config:
+    if config['capture_adapter'] == 'g1d-unifolm-v1':
+        if not config.get('session_id') or type(config.get('simulated')) is not bool:
+            raise ValueError('G1-D session and explicit source required')
+    elif 'controller_spec_file' in config:
         if 'controller_spec' in config: raise ValueError('choose inline spec or spec file, not both')
         if Path(config['controller_spec_file']).exists(): load_spec(config)
     else:

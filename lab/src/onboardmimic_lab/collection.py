@@ -29,6 +29,11 @@ class Collector:
         self.adapter = capture_adapter(config)
         self.worker = worker or (lambda raw: self.adapter.record(self, raw))
         self.root = Path(config["root"])
+        self.g1d = self.adapter.id == 'g1d-unifolm-v1'
+        if self.g1d:
+            self.adapter.check_root(self.root, config['simulated'])
+        elif (self.root/'.g1d-source').exists():
+            raise ValueError('G1-D data requires a dedicated collector')
         for name in ("pending", "episodes", "discarded"):
             (self.root/name).mkdir(parents=True, exist_ok=True)
         self.process_lock = (self.root/".collector.lock").open("a")
@@ -71,8 +76,12 @@ class Collector:
                     value.update(status="review", error="save promotion interrupted; retry save")
                     write_json(manifest, value)
 
-        from .export_jobs import ExportJobs
-        self.exports = ExportJobs(self.root, lambda: self.state in ("arming", "recording", "stopping"), exporter)
+        if self.g1d:
+            from .g1d_export import Batches
+            self.exports = Batches(self.root, config.get('export'))
+        else:
+            from .export_jobs import ExportJobs
+            self.exports = ExportJobs(self.root, lambda: self.state in ("arming", "recording", "stopping"), exporter)
         from .controller_input import ControllerInput
         self.controllers = ControllerInput(self, config.get('pico_status_file'), runtime_status)
         if config.get('pico_status_file'):
@@ -99,7 +108,8 @@ class Collector:
                 if d.is_dir() and (d/"manifest.json").exists():
                     m = json.loads((d/"manifest.json").read_text())
                     pending.append(dict(id=d.name, status=m["status"], task=m.get("task", ""), episode_index=numbers.get(d.name,{}).get('index')))
-            return dict(enabled=True, capture_adapter=self.adapter.id, state=self.state, error=self.error, episode_id=self.episode_id,
+            extra = self.adapter.summary(self) if self.g1d else {}
+            return dict(**extra, enabled=True, capture_adapter=self.adapter.id, state=self.state, error=self.error, episode_id=self.episode_id,
                         controllers=self.controllers.status(),
                         discontinuities=self.incidents.snapshot() if self.incidents else dict(count=0,recent=[]),
                         counts=dict(self.counts), pending=pending, exports=self.exports.status(), tasks=self.tasks.list(), task_id=self.task_id,
@@ -116,7 +126,11 @@ class Collector:
                 self.controllers.configure_draft(request)
             elif action == 'controller_target':
                 self.controllers.configure_target(request)
+            elif self.g1d and action in ('save', 'discard', 'export', 'retry_export'):
+                self.adapter.command(self, request)
             elif action == "start":
+                if self.g1d and self.exports.busy():
+                    raise ValueError('export in progress')
                 if self.state not in ("idle", "saved", "discarded") or self.status()["pending"]:
                     raise ValueError("save/discard the pending episode before starting another")
                 person = request.get('collector_name', '')
@@ -126,6 +140,8 @@ class Collector:
                 if shutil.disk_usage(self.root).free < 2*1024**3:
                     raise ValueError("at least 2 GiB free disk space is required")
                 task = self.tasks.resolve(request)
+                if self.g1d and not task['description']:
+                    raise ValueError('task goal required')
                 self.task_id = task['id']
                 self.controllers.target = dict(task_id=self.task_id, collector_name=person.strip())
                 write_json(self.root/'selected-task.json', dict(task_id=self.task_id))

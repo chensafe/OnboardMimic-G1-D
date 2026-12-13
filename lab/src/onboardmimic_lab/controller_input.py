@@ -155,10 +155,19 @@ class ControllerInput:
                 if not edge.update(samples.get(side) if self.enabled else None, now):
                     continue
                 try:
+                    g1d = getattr(c, 'g1d', False)
+                    if g1d and side == 'left':
+                        continue
                     if side == 'right' and c.state in ('arming', 'recording'):
                         c.command(dict(action='stop'))
-                        self.save_episode = c.episode_id
+                        self.save_episode = None if g1d else c.episode_id
                         self.result, self.error = 'stopping', ''
+                        continue
+                    if g1d:
+                        if not self.target:
+                            raise ValueError('select a task first')
+                        c.command(dict(action='start', **self.target))
+                        self.result, self.error = 'arming', ''
                         continue
                     status = self.runtime.controller()
                     self.check_runtime(status)
