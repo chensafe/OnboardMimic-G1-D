@@ -46,8 +46,8 @@ class ButtonEdge:
 
 
 def read_controllers(path, now_ns=None):
-    now_ns = time.monotonic_ns() if now_ns is None else now_ns
     data = json.loads(Path(path).read_text())
+    now_ns = time.monotonic_ns() if now_ns is None else now_ns
     updated = data.get('updated_monotonic_ns')
     if (data.get('data_source') != 'sdk' or data.get('receiver_running') is not True
             or type(updated) is not int or not 0 <= now_ns-updated <= 250_000_000):

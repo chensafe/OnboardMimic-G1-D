@@ -115,6 +115,16 @@ class G1DCapture:
         if not marker.exists() or marker.read_text() != source:
             raise ValueError('use a separate, empty G1-D dataset root for each source')
 
+    def recover(self, root):
+        # A crash between the raw directory rename and the quality write leaves
+        # the operator decision in the raw manifest. Never replace an existing review.
+        for manifest in (root/'raw').glob('*/episode_*/manifest.json'):
+            episode = manifest.parent
+            quality = root/'quality'/episode.parent.name/(episode.name+'.json')
+            if not quality.exists():
+                quality.parent.mkdir(parents=True, exist_ok=True)
+                write_json(quality, json.loads(manifest.read_text()))
+
     def metadata(self, config, status):
         lab = status.get('lab', {})
         if (status.get('backend') != 'g1d' or lab.get('session_id') != config['session_id']

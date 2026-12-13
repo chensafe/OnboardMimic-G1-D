@@ -70,6 +70,9 @@ class Collector:
                 if value.get("status") == "recording":
                     value.update(status="failed", error="collector exited during capture")
                     write_json(manifest, value)
+                elif self.g1d and value.get("status") == "success":
+                    value["status"] = "review"
+                    write_json(manifest, value)
                 elif value.get("status") == "raw_saved":
                     directory.rename(self.root/"episodes"/directory.name)
                 elif value.get("status") == "saved":
@@ -78,6 +81,7 @@ class Collector:
 
         if self.g1d:
             from .g1d_export import Batches
+            self.adapter.recover(self.root)
             self.exports = Batches(self.root, config.get('export'))
         else:
             from .export_jobs import ExportJobs

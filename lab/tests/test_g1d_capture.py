@@ -1,6 +1,9 @@
+import json
 import tempfile
+import time
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 from onboardmimic_lab.collection import Collector, validate_config
 from onboardmimic_lab.adapters.capture import capture_adapter
 
@@ -36,6 +39,40 @@ class G1DTests(unittest.TestCase):
         self.assertEqual(c.state, 'stopping')
         self.assertIsNone(c.controllers.save_episode)
         self.assertFalse(c.controllers.error)
+
+    def test_shortcut_status_written_during_read(self):
+        from onboardmimic_lab.controller_input import read_controllers
+        def receive():
+            stream = dict(fresh=True, age_ms=0, source_timestamp_ns=1, payload=dict(trigger=0, primary=True))
+            return json.dumps(dict(data_source='sdk', receiver_running=True, streams=dict(right_controller=stream),
+                                   updated_monotonic_ns=time.monotonic_ns()))
+        with patch.object(Path, 'read_text', side_effect=receive):
+            self.assertTrue(read_controllers('pico.json')['right']['primary'])
+
+    def test_interrupted_save_is_reviewable_and_quality_can_be_rebuilt(self):
+        from onboardmimic_lab.dataset_io import write_json
+        config = validate_config(self.config)
+        c = Collector(config, lambda: {})
+        c.close()
+        task, eid = 'b'*32, 'c'*32
+        meta = dict(task_id=task, id=eid, episode_index=0, status='success', task='pick', issues=[])
+        pending = self.root/'pending'/eid
+        pending.mkdir()
+        write_json(pending/'manifest.json', meta)
+        write_json(pending/'data.json', dict(data=[]))
+        c = Collector(config, lambda: {})
+        try:
+            self.assertEqual(c.command(dict(action='select', id=eid))['state'], 'review')
+            self.assertEqual(c.command(dict(action='save'))['state'], 'saved')
+        finally:
+            c.close()
+        quality = self.root/'quality'/task/'episode_0000.json'
+        quality.unlink()
+        c = Collector(config, lambda: {})
+        self.addCleanup(c.close)
+        self.assertEqual(c.status()['records'], [meta])
+        self.assertEqual(c.status()['pending'], [])
+
     def test_only_successful_same_task_batches(self):
         from onboardmimic_lab.g1d_export import Batches
         from onboardmimic_lab.dataset_io import write_json
