@@ -67,6 +67,11 @@ class Monitor:
                         raise ValueError('invalid controller trigger')
                     if type(primary) is not bool:raise ValueError('invalid controller button')
                     payload=dict(trigger=float(trigger),primary=primary)
+                    # Optional 6DoF must not invalidate legacy buttons or tracker data.
+                    grip=x.get('squeeze')
+                    if type(grip) in (float,int) and 0<=grip<=1:
+                        try:payload.update(pose=pose(x.get('pose')),squeeze=float(grip))
+                        except (TypeError,ValueError):pass
                 else:
                     serials=x['serials'];poses=x['poses']
                     if len(serials)!=len(poses) or not 1<=len(serials)<=16:raise ValueError('invalid tracker count')
@@ -98,6 +103,16 @@ class SDKReader:
             a=stamp();data=getter();b=stamp()
             if a==b:return dict(timestamp_ns=a,**data)
         raise ValueError('frame changed during SDK read after 3 attempts')
+    def controller(self,side):
+        s=self.sdk
+        data=dict(trigger=getattr(s,'get_'+side+'_trigger')(),
+                  primary=getattr(s,'get_X_button' if side=='left' else 'get_A_button')())
+        try:
+            data.update(pose=getattr(s,'get_'+side+'_controller_pose')(),
+                        squeeze=getattr(s,'get_'+side+'_grip')())
+        except Exception:
+            pass  # Missing/unsupported optional SDK getters.
+        return data
     def read(self):
         s=self.sdk;sample={}
         getters={
@@ -107,9 +122,7 @@ class SDKReader:
         for side in ('left','right'):
             # Older SDKs keep body/bare-hand operation but report controllers unavailable.
             clock=getattr(s,'get_'+side+'_controller_timestamp_ns',lambda:0)
-            getters[side+'_controller']=(clock,lambda side=side:dict(
-                trigger=getattr(s,'get_'+side+'_trigger')(),
-                primary=getattr(s,'get_X_button' if side=='left' else 'get_A_button')()))
+            getters[side+'_controller']=(clock,lambda side=side:self.controller(side))
         for name,(stamp,getter) in getters.items():
             try:sample[name]=self.coherent(stamp,getter)
             except Exception:sample[name]=None
