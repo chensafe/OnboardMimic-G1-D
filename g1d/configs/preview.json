@@ -1,0 +1,14 @@
+{
+  "mode": "preview",
+  "root": "~/onboardmimic-data/g1d",
+  "port": 8769,
+  "lab_port": 8773,
+  "interface": "eno1",
+  "pc2": "192.168.124.164",
+  "xr": "~/xr_teleoperate-main",
+  "export": {
+    "python": "~/envs/unifolm/bin/python",
+    "training": "~/unifolm-wla-main",
+    "xr": "~/xr_teleoperate-main"
+  }
+}

@@ -136,6 +136,7 @@ class Console:
 
 
 def make_server(console, host='127.0.0.1', port=0):
+    workstation = getattr(console, 'workstation', False)
     class Handler(BaseHTTPRequestHandler):
         def log_message(self,*args): pass
         def reply(self, data, code=200, kind='application/json; charset=utf-8'):
@@ -148,6 +149,20 @@ def make_server(console, host='127.0.0.1', port=0):
         def do_GET(self):
             route=urlsplit(self.path).path
             try:
+                if workstation:
+                    if route in ('/', '/real', '/g1d.js'):
+                        name = 'g1d.js' if route == '/g1d.js' else 'index.html'
+                        kind = 'text/javascript' if name == 'g1d.js' else 'text/html'
+                        return self.reply((console.static/name).read_bytes(), kind=kind+'; charset=utf-8')
+                    if route in ('/style.css','/lab-embed.js'):
+                        kind = 'text/css' if route.endswith('.css') else 'text/javascript'
+                        return self.reply((Path(__file__).parent/'static'/route[1:]).read_bytes(),kind=kind)
+                    if route in ('/api/view/0','/api/view/1','/api/view/2','/api/view/3'):
+                        frame = console.cameras.frames[int(route[-1])]
+                        if not frame:return self.reply({'error':'no image'},503)
+                        return self.reply(frame[0],kind='image/jpeg')
+                    if route not in ('/api/session','/api/controller','/api/console-config'):
+                        return self.reply({'error':'Not found'},404)
                 if route=='/api/deployment-assets':return self.reply(asset_status())
                 if route=='/api/session':return self.reply({'token':console.token})
                 if route=='/api/console-config':return self.reply({'schema_version':1,'lab_embed':console.lab_embed})
@@ -176,6 +191,7 @@ def make_server(console, host='127.0.0.1', port=0):
                     elapsed_ms=round((time.monotonic()-began)*1000, 3)), ensure_ascii=False))
                 return self.reply({'error': str(message)}, code)
             try:
+                if workstation and self.path != '/api/controller':return self.reply({'error':'Not found'},404)
                 if self.path not in ('/api/controller','/api/control','/api/protection-test','/api/controller-input','/api/operation-voice'):return self.reply({'error':'Not found'},404)
                 origin=self.headers.get('Origin')
                 if origin and urlsplit(origin).netloc!=self.headers.get('Host'):return rejected('跨站控制已拒绝',403)

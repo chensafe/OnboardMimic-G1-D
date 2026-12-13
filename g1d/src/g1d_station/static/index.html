@@ -1,0 +1,12 @@
+<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>G1-D · OnboardMimic</title><link rel="stylesheet" href="/style.css">
+<style>
+main{min-width:0;max-width:1160px;width:94%;margin:auto}header,.bar,figcaption{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}header{border-bottom:1px solid #304256}h1{font-size:21px}small,figcaption,#inputs{color:#a7bcd1}#mode{color:#f9c570}#state{font-weight:700;color:#70e2c3}.bar{margin:16px 0}.views{display:grid;grid-template-columns:repeat(4,1fr);gap:12px}figure{margin:0}figure img{display:block;width:100%;aspect-ratio:4/3;border-radius:8px;background:#07101b}figcaption{padding:8px 0;font-size:13px;font-variant-numeric:tabular-nums}#error{color:#ffac98}.lab-collection-frame{width:100%;height:690px;border:0}#lab-embed-region{margin-top:18px}#inputs{font-size:14px}#enable{background:#14725d}@media(max-width:760px){.views{grid-template-columns:repeat(2,1fr)}.lab-collection-frame{height:850px}}
+</style></head><body><main>
+<header><h1>OnboardMimic <small> / G1-D</small></h1><strong id="mode">连接中</strong><button id="stop" class="danger">停止跟随</button></header>
+<div class="bar"><div><strong id="state">等待设备</strong><p id="inputs"></p></div><div><button id="align" disabled>① 对齐双手柄</button> <button id="enable" disabled>② 启用跟随</button></div></div>
+<div id="error" role="alert"></div><div id="views" class="views"></div>
+<small>画面时间为本机接收后的间隔。停止跟随会停止发送目标，现场请使用独立急停。</small>
+<section id="lab-embed-region" hidden><div class="bar"><strong>Lab · 桌面示教</strong><a id="lab-embed-open" target="_blank" rel="noopener" hidden>单独打开 Lab ↗</a></div>
+<div id="lab-embed-placeholder" role="status"><h3 id="lab-placeholder-title"></h3><p id="lab-placeholder-detail"></p><button id="lab-embed-retry">重新连接</button></div><div id="lab-embed-container"></div></section>
+</main><script src="/g1d.js"></script><script src="/lab-embed.js"></script></body></html>

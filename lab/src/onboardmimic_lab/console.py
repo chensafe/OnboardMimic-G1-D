@@ -29,7 +29,7 @@ def embed_origin(value):
     return u.scheme+'://'+u.netloc.lower()
 
 
-def make_server(client, host='127.0.0.1', port=0, runtime_console_url=None, embed_origins=(), replay=None):
+def make_server(client, host='127.0.0.1', port=0, runtime_console_url=None, embed_origins=(), replay=None, g1d=False):
     replay = replay or ReplayConsole()
     ancestors=' '.join(dict.fromkeys(embed_origin(value) for value in embed_origins)) or "'none'"
     assets=Path(__file__).parent/'static'
@@ -51,6 +51,13 @@ def make_server(client, host='127.0.0.1', port=0, runtime_console_url=None, embe
     <script src="/collection.js"></script><script src="/lab.js"></script><script src="/replay.js"></script><script src="/native-replay.js"></script></body></html>''').encode()
         embedded=page.replace(b'<body>',('<body class="embedded" data-embed-origins="'+html.escape(' '.join(embed_origin(v) for v in embed_origins),quote=True)+'">').encode())
         embedded=embedded.replace(('<h1>OnboardMimic Lab</h1><p data-zh="数采 · 数据管理" data-en="Collection · Dataset management">数采 · 数据管理</p>'+link).encode(),b'')
+        if g1d:
+            def collection_only(raw):
+                prefix = raw.split(b'<nav class=')[0].replace(b'<body', b'<body data-g1d="true"')
+                return (prefix + b'<section id="collection-panel">' + (assets/'collection-panel.html').read_bytes()
+                        + b'</section></main><script src="/collection.js"></script><script src="/g1d.js"></script>'
+                        + b'<script src="/lab.js"></script></body></html>')
+            return collection_only(page), collection_only(embedded)
         return pin_assets(page.decode(),version).encode(),pin_assets(embedded.decode(),version).encode()
     token=secrets.token_urlsafe(32)
     class Handler(BaseHTTPRequestHandler):
@@ -95,6 +102,10 @@ def make_server(client, host='127.0.0.1', port=0, runtime_console_url=None, embe
         def do_GET(self):
             if not self.valid_host():return self.reply({'error':'use localhost or the server IP address'},403)
             try:
+                if g1d and urlsplit(self.path).path.startswith('/api/replay'):
+                    return self.reply({'error':'not found'},404)
+                if g1d and self.path=='/g1d.js':
+                    return self.send((assets/'g1d.js').read_bytes(),mime='text/javascript; charset=utf-8')
                 if self.path=='/':
                     selected,version=select_assets(assets,'lab/src/onboardmimic_lab/static',self.path)
                     return self.send(pages(selected,version)[0],mime='text/html; charset=utf-8')
@@ -123,6 +134,7 @@ def make_server(client, host='127.0.0.1', port=0, runtime_console_url=None, embe
             except (OSError,ValueError):self.reply({'error':'数采服务不可用，请检查 collector 服务'},503)
         def do_POST(self):
             if not self.valid_host():return self.reply({'error':'invalid host'},403)
+            if g1d and self.path != '/api/collection':return self.reply({'error':'not found'},404)
             if self.path not in ('/api/collection','/api/replay'):return self.reply({'error':'not found'},404)
             # No CORS. Require exact same-origin and a per-web-process session token.
             if (self.headers.get('Origin')!='http://'+self.headers.get('Host','')
@@ -153,6 +165,7 @@ def main():
     parser.add_argument('--simulation-config',type=Path,help='local simulation model/config JSON; omit to disable execution')
     parser.add_argument('--real-replay-config',type=Path,help='explicit OM gateway/token config for reference-plan v2 physical replay')
     parser.add_argument('--replay-output',type=Path,help='simulation job directory')
+    parser.add_argument('--g1d', action='store_true', help='G1-D collection only, no replay')
     parser.add_argument('--check',action='store_true')
     args=parser.parse_args();client=CollectorClient(args.collector_socket)
     if args.check:
@@ -160,7 +173,7 @@ def main():
     from .native_replay_client import from_config
     real=from_config(args.real_replay_config) if args.real_replay_config else None
     replay=ReplayConsole(args.replay_root,args.simulation_config,args.replay_output,real)
-    server=make_server(client,args.host,args.port,args.runtime_console_url,args.embed_origin,replay)
+    server=make_server(client,args.host,args.port,args.runtime_console_url,args.embed_origin,replay,g1d=args.g1d)
     def stop(*_):raise KeyboardInterrupt()
     signal.signal(signal.SIGTERM,stop)
     try:

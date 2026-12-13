@@ -133,7 +133,7 @@
  apply();
 })();
 (()=>{
- const panel=document.getElementById('collection-panel');if(!panel)return;
+ const panel=document.getElementById('collection-panel');if(!panel||document.body.dataset.g1d)return;
  const $=id=>document.getElementById(id);
  const t=window.labLanguage.text;
  const labels={idle:['就绪','Ready'],arming:['等待数据源','Waiting for sources'],recording:['正在数采','Recording'],stopping:['正在结束采集','Stopping recording'],review:['待保存','Review'],saving:['正在保存','Saving'],saved:['原始数据已保存','Raw data saved'],discarded:['已丢弃','Discarded'],failed:['数据不完整','Incomplete']};

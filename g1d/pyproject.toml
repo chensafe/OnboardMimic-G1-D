@@ -1,0 +1,18 @@
+[build-system]
+requires = ["setuptools>=64"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "g1d-station"
+version = "0.1.0"
+requires-python = ">=3.10"
+dependencies = ["numpy>=1.24,<3", "scipy>=1.10", "pyzmq>=25,<28", "opencv-python-headless>=4.10"]
+
+[project.optional-dependencies]
+robot = ["pin==3.8.0", "cmeel-urdfdom==4.0.1", "cmeel-tinyxml2==10.0.0"]
+
+[project.scripts]
+g1d-station = "g1d_station.__main__:main"
+
+[tool.setuptools.package-data]
+g1d_station = ["static/*.js", "static/*.html"]

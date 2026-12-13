@@ -139,6 +139,8 @@ class Collector:
                 adapter_metadata = self.adapter.metadata(self.config, self.runtime_status())
                 if shutil.disk_usage(self.root).free < 2*1024**3:
                     raise ValueError("at least 2 GiB free disk space is required")
+                if self.g1d and not request.get('task_id') and not str(request.get('task_description','')).strip():
+                    raise ValueError('task goal required')
                 task = self.tasks.resolve(request)
                 if self.g1d and not task['description']:
                     raise ValueError('task goal required')
@@ -151,6 +153,8 @@ class Collector:
                                 episode_index=episode_index,
                                 task_id=self.task_id, task_name=task['name'], task_description=task['description'], collector_name=person.strip(), created_realtime_ns=time.time_ns(),
                                 recorder_boot_id=Path("/proc/sys/kernel/random/boot_id").read_text().strip())
+                if self.g1d:
+                    metadata['steps'] = task.get('steps', '')
                 self.state, self.error, self.counts, self.started = "arming", "", {}, None
                 self.incidents = None
                 self.stop_event.clear()

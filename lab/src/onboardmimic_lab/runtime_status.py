@@ -8,6 +8,8 @@ from urllib.request import Request, urlopen
 
 class RuntimeStatus:
     def __init__(self, config):
+        if config.get('capture_adapter') == 'g1d-unifolm-v1':
+            self.notify_recording = None  # The embedded Lab page supplies the cue.
         self.url = config.get('gateway', 'http://127.0.0.1:18921')
         u = urlsplit(self.url)
         if (u.scheme != 'http' or u.hostname != '127.0.0.1' or not u.port

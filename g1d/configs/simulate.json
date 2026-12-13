@@ -1,0 +1,6 @@
+{
+  "mode": "simulate",
+  "root": "~/onboardmimic-data/g1d-simulation",
+  "port": 8769,
+  "lab_port": 8773
+}

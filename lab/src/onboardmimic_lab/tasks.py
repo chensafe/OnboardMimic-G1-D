@@ -50,6 +50,11 @@ class Tasks:
         if not isinstance(description, str) or len(description) > 500:
             raise ValueError('invalid task metadata')
         row = dict(id=uuid.uuid4().hex, name=name.strip(), description=description.strip(), created_realtime_ns=time.time_ns())
+        if (self.root/'.g1d-source').exists():
+            steps = request.get('steps', '')
+            if not isinstance(steps,str) or len(steps)>500 or not description.strip():
+                raise ValueError('valid task goal and steps required')
+            row['steps'] = steps.strip()
         write_json(self.root/'tasks'/(row['id']+'.json'), row)
         return row
 
