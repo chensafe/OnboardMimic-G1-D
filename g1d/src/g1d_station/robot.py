@@ -101,6 +101,7 @@ class Output:
         self.arm = unitree_hg_msg_dds__LowCmd_()
         self.hands = [MotorCmds_([unitree_go_msg_dds__MotorCmd_() for _ in range(6)]) for _ in SIDES]
         self.sequence = 0
+        self.last_arm = None
 
     def check_owner(self):
         for info in self.discovery.take(1024):
@@ -113,7 +114,11 @@ class Output:
 
     def send(self, body, hands, sol, target, mode, dt, deadline):
         self.check_owner()
-        q = limited(body[15:29], sol, dt)
+        measured = body[15:29]
+        previous = measured if self.last_arm is None else self.last_arm
+        q = limited(previous, sol, dt)
+        if np.max(abs(q-measured)) > .05:
+            raise ValueError('arm feedback lag')
         if np.any(q < self.model.model.lowerPositionLimit) or np.any(q > self.model.model.upperPositionLimit):
             raise ValueError('arm limit')
         tau = self.model.pin.computeGeneralizedGravity(self.model.model, self.model.data, q)
@@ -132,5 +137,6 @@ class Output:
             if time.monotonic_ns() > deadline:
                 raise ValueError('missed output deadline')
             writer.write(msg)
+        self.last_arm = q
         self.sequence += 1
         return dict(sequence=self.sequence, arm=q.tolist(), hands=bounded.tolist(), sent_ns=time.monotonic_ns())

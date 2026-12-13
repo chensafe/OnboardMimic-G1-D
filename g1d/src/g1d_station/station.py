@@ -127,6 +127,8 @@ class Station:
                 if not self.sim:
                     self.robot.output.check_owner()
                 self.follow.enable()
+                if not self.sim:
+                    self.robot.output.last_arm = None
             else:
                 raise ValueError('unsupported command or read-only preview')
             return self.status()
