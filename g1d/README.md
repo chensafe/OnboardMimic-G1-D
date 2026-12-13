@@ -44,3 +44,18 @@ python -m g1d_station --config g1d/configs/simulate.json
 python -m unittest discover -s g1d/tests -v
 python -m unittest -v tests.pico.test_controller_pose lab.tests.test_g1d_capture
 ```
+
+## 可选的 MuJoCo 双臂闭环检查
+
+下面的测试从适配版 xr-teleoperate 读取控制模型，从独立的 G1-D URDF 读取动力学模型。请将两个路径改成本地实际位置。它只使用内存里的模拟输入和输出，无需 DDS、PICO 或显示器。
+
+```bash
+python -m pip install './g1d[robot]' 'mujoco>=3.2,<4'
+python g1d/tests/mujoco_check.py \
+  --xr "$HOME/xr_teleoperate-main" \
+  --g1d-urdf "$HOME/urdf/unitree_ros/g1_d_description/g1_d.urdf"
+```
+
+脚本锁定双臂以外的关节，保留连杆惯量，按初始双腕位姿补偿两个模型的基座原点差。7 秒内执行 1,750 个控制周期，检查末端位置、姿态、回位误差、指令限速和关节范围。另测反馈滞后、追踪丢失、重新连接及不可达目标。通过条件为这条轨迹的位置误差小于 10 毫米、回位误差小于 2 毫米、姿态误差小于 2 度。仿真时间由求解器推进，不能用于推断工作站实时性能。
+
+脚本用合成双手柄输入，手部只核对 BrainCo 双手共 12 路指令。当前参考 URDF 的手部结构与 BrainCo 不同，未模拟手指接触、物体抓取、碰撞、网络或驱动器延迟。网页的 `simulate` 仍用于独立检查采集和导出流程。
