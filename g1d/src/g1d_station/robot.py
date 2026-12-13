@@ -31,8 +31,10 @@ class Feedback:
                 self.tick, self.mode = tick, mode
             self.values[key] = now, np.asarray(values, dtype=float)
 
-    def read(self, now):
+    def read(self, now=None):
         with self.lock:
+            if now is None:
+                now = time.monotonic_ns()
             if self.fault:
                 raise ValueError(self.fault)
             result = []

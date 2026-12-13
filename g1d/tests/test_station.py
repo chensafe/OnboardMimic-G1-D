@@ -1,8 +1,8 @@
 import copy
-import tempfile
+import json
 import time
 import unittest
-from pathlib import Path
+from unittest.mock import Mock
 import cv2
 import numpy as np
 from g1d_station.cameras import split_head, CameraSet
@@ -24,7 +24,9 @@ class StationTests(unittest.TestCase):
         cameras.update(3, [right], 100)
         self.assertIsNotNone(cameras.take(100))
         self.assertIsNone(cameras.take(101))
-        self.assertFalse(cameras.ready(200000000))
+        self.assertTrue(cameras.ready(100000100))
+        self.assertFalse(cameras.ready(100000101))
+        self.assertFalse(cameras.ready(99))
 
     def test_stale_hand_and_rate_limit(self):
         fb = Feedback()
@@ -36,6 +38,47 @@ class StationTests(unittest.TestCase):
         fb.update('body', [0]*35, 200000000, 3)
         self.assertRaises(ValueError, fb.read, 200000000)
         self.assertAlmostEqual(limited(np.zeros(14), np.ones(14), .004)[0], .002)
+
+    def test_camera_arrival_during_tick(self):
+        s = Station({'mode':'simulate'}, 'x'*32)
+        s.tick()
+        s.command({'action':'align'})
+        s.command({'action':'enable'})
+        inputs = s.inputs
+        def during_read():
+            s.cameras.update(2, s.samples[2:3], time.monotonic_ns())
+            return inputs
+        s.read_inputs = during_read
+        row, images = s.tick()
+        self.assertFalse(validate_frame(row, images))
+        self.assertGreaterEqual(row['monotonic_ns'], row['cameras'][2]['received_ns'])
+
+    def test_feedback_and_controller_snapshot_times(self):
+        s = Station({'mode':'simulate'}, 'x'*32)
+        s.tick()
+        stream = dict(payload=s.inputs[0], source_timestamp_ns=1, fresh=True, age_ms=0)
+        packet = dict(data_source='sdk', receiver_running=True, receiver_session='abc',
+                      streams=dict(left_controller=stream, right_controller=stream))
+        s.sim = False
+        s.robot = Mock()
+        s.robot.feedback = Feedback()
+        s.pico = Mock()
+        def receive():
+            return json.dumps(dict(packet, updated_monotonic_ns=time.monotonic_ns()))
+        s.pico.read_text.side_effect = receive
+        fb = s.robot.feedback
+        fb.update('body', [0]*35, time.monotonic_ns(), 1)
+        for side in ('left','right'):
+            fb.update(side, [0]*6, time.monotonic_ns())
+        s.tick()
+        self.assertTrue(s.status()['ready'])
+        packet['receiver_session'] = 'def'
+        with self.assertRaisesRegex(ValueError, 'reconnected'):
+            s.tick()
+        stream['age_ms'] = 101
+        with self.assertRaisesRegex(ValueError, 'missing left'):
+            s.tick()
+        s.robot.output.send.assert_not_called()
 
     def test_preview_and_disconnect(self):
         s = Station({'mode':'simulate'}, 'x'*32)

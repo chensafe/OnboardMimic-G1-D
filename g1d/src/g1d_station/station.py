@@ -69,10 +69,11 @@ class Station:
             self.model = ArmModel(Path(config['xr'])/'assets/g1/g1_body29_hand14.urdf')
             self.robot = Robot(config, self.model)
 
-    def read_inputs(self, now):
+    def read_inputs(self):
         if self.sim:
             return [dict(pose=[0.,0.,0.,0.,0.,0.,1.], trigger=0., squeeze=0.) for _ in SIDES]
         data = json.loads(self.pico.read_text())
+        now = time.monotonic_ns()
         updated = data['updated_monotonic_ns']
         if (data['data_source'] != 'sdk' or data['receiver_running'] is not True
                 or not 0 <= now-updated <= 100_000_000):
@@ -103,11 +104,12 @@ class Station:
             now = time.monotonic_ns()
             ready = self.inputs is not None and now-self.last < 100_000_000
             active = ready and self.follow.enabled
+            ages, cameras_ready = self.cameras.status()
             return dict(backend='g1d', robot_id='unitree_g1d', state='active' if active else 'stopped',
                         input_mode='PICO', mode=self.mode, aligned=self.follow.origin is not None,
                         ready=ready, error=self.error or self.cameras.error,
-                        camera_ms=self.cameras.ages(now), inputs=self.inputs if ready else None,
-                        lab=dict(session_id=self.session, record_ready=active and self.cameras.ready(now)))
+                        camera_ms=[round(v, 1) if v is not None else None for v in ages], inputs=self.inputs if ready else None,
+                        lab=dict(session_id=self.session, record_ready=active and cameras_ready))
 
     def command(self, request):
         with self.lock:
@@ -120,7 +122,7 @@ class Station:
                 wrists = [np.eye(4), np.eye(4)] if self.sim else self.model.fk(self.q)
                 self.follow.align(self.inputs, wrists)
             elif action == 'enable' and self.mode != 'preview':
-                if not self.cameras.ready(time.monotonic_ns()):
+                if not self.cameras.ready():
                     raise ValueError('four fresh cameras required')
                 if not self.sim:
                     self.robot.output.check_owner()
@@ -138,14 +140,14 @@ class Station:
                 self.cameras.update(0, self.samples, now)
                 body, hands = np.zeros(35), np.zeros((2,6))
             else:
-                body, hands = self.robot.feedback.read(now)
-            self.inputs = self.read_inputs(time.monotonic_ns())
+                body, hands = self.robot.feedback.read()
+            self.inputs = self.read_inputs()
             self.q = body[15:29]
             dt = min(.01, (now-self.last)/1e9)
             self.last, self.error = now, ''
             if not self.follow.enabled:
                 return
-            if not self.cameras.ready(now):
+            if not self.cameras.ready():
                 raise ValueError('camera stale')
             solve = (lambda targets, q: q) if self.sim else self.model.solve
             sol, target = self.follow.step(self.inputs, self.q, solve)
@@ -154,13 +156,14 @@ class Station:
                 sent = self.robot.output.send(body, hands, sol, target, self.robot.feedback.mode, dt, now+20_000_000)
             if now-self.frame_time < 30_000_000:
                 return
-            views = self.cameras.take(now)
+            views = self.cameras.take()
             if not views:
                 return
             self.frame_time = now
+            stamps, images, captured_ns = views
             state, action = synthetic(hands) if self.sim else self.robot.recorder.build(
                 self.q, sol, *hands, *target, current_body_state=body)
-            row = dict(session_id=self.session, simulated=self.sim, monotonic_ns=now, cameras=views[0],
+            row = dict(session_id=self.session, simulated=self.sim, monotonic_ns=captured_ns, cameras=stamps,
                        states=fields(self.q, hands, body, state), actions=fields(sol, target, action['waist_action_joint'], action),
                        controller_timestamp_ns=self.stamps, dispatched=sent)
-            return row, views[1]
+            return row, images

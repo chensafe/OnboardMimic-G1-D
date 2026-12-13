@@ -35,22 +35,30 @@ class CameraSet:
                 self.frames[i] = (image, dict(role=ROLES[i], received_ns=now, source=now,
                                              clock='workstation_receive', device_timestamp=None))
 
-    def ages(self, now):
+    def ages(self, now=None):
         with self.lock:
-            return [None if f is None else round((now-f[1]['received_ns'])/1e6, 1) for f in self.frames]
+            if now is None:
+                now = time.monotonic_ns()
+            return [None if f is None else (now-f[1]['received_ns'])/1e6 for f in self.frames]
 
-    def ready(self, now):
-        return all(age is not None and 0 <= age <= 100 for age in self.ages(now))
+    def status(self, now=None):
+        ages = self.ages(now)
+        return ages, all(age is not None and 0 <= age <= 100 for age in ages)
 
-    def take(self, now):
+    def ready(self, now=None):
+        return self.status(now)[1]
+
+    def take(self, now=None):
         with self.lock:
+            if now is None:
+                now = time.monotonic_ns()
             if not self.ready(now):
                 return None
             stamps = [f[1] for f in self.frames]
             if any(s['source'] <= old for s, old in zip(stamps, self.last)):
                 return None
             self.last = [s['source'] for s in stamps]
-            return stamps, [f[0] for f in self.frames]
+            return stamps, [f[0] for f in self.frames], now
 
     def receive(self, host, stop):
         context = zmq.Context.instance()
