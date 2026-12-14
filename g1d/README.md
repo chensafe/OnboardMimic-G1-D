@@ -1,6 +1,6 @@
 # G1-D 双手柄桌面采集工作站
 
-本模块在 Linux 工作站运行，面向 G1-D 双臂和 BrainCo 双手。只在显式启动时加载，不改变原 G1 的服务、机型选择或 Lab v2.1 数据。默认示例使用模拟输入。实机需要另行验收。
+本模块在 Linux 工作站运行，目标硬件为 Unitree G1-D 旗舰版 U10 双臂、BrainCo Revo2 触觉版双手及 PICO 4 Ultra 原装双手柄。只在显式启动时加载，不改变原 G1 的服务、机型选择或 Lab v2.1 数据。默认示例使用模拟输入；实机仍需另行验收。
 
 ## 离线试用
 
@@ -22,7 +22,7 @@ python -m g1d_station --config g1d/configs/simulate.json
 
 模拟配置默认保存到 `~/onboardmimic-data/g1d-simulation`。模拟、真机、原 Lab 分别使用不同目录。第一次使用时选空目录，至少预留 2 GiB。四路 JPEG、批次快照和视频还会占用额外空间。
 
-- `raw/<任务 ID>/episode_0000/` 存放 `data.json` 和 `colors/`，四路依次为头左、头右、左腕、右腕。目标为 640×480、30 Hz。相机时间为工作站接收时间，不能用它推断曝光同步。
+- `raw/<任务 ID>/episode_0000/` 存放 `data.json` 和 `colors/`，四路依次为头左、头右、左腕、右腕。目标为 640×480、30 Hz。相机时间为工作站接收时间，不能用它推断曝光同步。状态和动作包含手部 6 路控制/反馈；当前不采集 Revo2 触觉传感器值，原始记录的 `tactiles` 字段为 `null`。
 - `quality/<任务 ID>/episode_0000.json` 记录任务结果、帧数、实际频率、回退来源和异常。异常中断后先在 `pending` 中复核，避免直接将残缺记录用于训练。
 - `exports/<批次 ID>/` 存放编号映射 `mapping.json`、LeRobot v3.0 数据和桌面任务配置 `G1_DU10_BrainCo/<任务 ID>/tabletop.yaml`。转换日志在 `batches/`。每次导出新建批次，失败后保留原记录和旧批次。
 
@@ -32,7 +32,7 @@ python -m g1d_station --config g1d/configs/simulate.json
 
 ## PICO 双手柄
 
-当前实际连接的 PICO 头显型号尚未确认。本模块适配 XRoboToolkit 的双手柄数据接口；软件模拟测试不代表某一具体 PICO 型号已完成实机验证。
+当前适配目标为 PICO 4 Ultra 原装双手柄，通过 XRoboToolkit 发送控制器位姿和按键数据。本模块的软件模拟与 SDK 回调测试不代表 PICO 4 Ultra、G1-D U10 和 Revo2 触觉版已完成实机联调。
 
 G1-D 的 `preview` 和 `hardware` 会自动给原 OM 接收器加上 `--controllers-only`。只读取左右手柄，无需填写追踪器序列号或标定全身。原 G1 的接收方式不变。`simulate` 仍使用合成输入。
 
@@ -48,14 +48,14 @@ python -m pip install --force-reinstall "$sdk_dir"
 python -c 'import xrobotoolkit_sdk as sdk; from onboardmimic.inputs.pico.receiver import SDKReader; SDKReader(sdk, controllers_only=True); print("PICO SDK OK")'
 ```
 
-3. 在 PICO 头显上打开 [XRoboToolkit 客户端](https://github.com/XR-Robotics/XRoboToolkit-Unity-Client)，连接同一局域网下的 **Linux 工作站 IP**。打开 `Controller` 和 `Send`，`PICO Motion Tracker` 选 `None`。若用 Lab 的 A 键录制，请关闭客户端的 `Switch w/ A Button`，避免按键暂停数据发送。
-4. 先使用下方只读预览，分别检查左右手柄位姿、扳机和侧握。扳机控制同侧 Revo2 的拇指和中、无名、小指，侧握控制食指。任一手柄的数据超过 100 毫秒未更新或位姿无效，工作站会取消跟随。恢复后须重新对齐并手动启用。
+3. 在 PICO 4 Ultra 上打开 [XRoboToolkit 客户端](https://github.com/XR-Robotics/XRoboToolkit-Unity-Client)，连接同一局域网下的 **Linux 工作站 IP**。开启 `Controller` 和 `Send`，`PICO Motion Tracker` 选 `None`；方案只使用左右手柄，不需要体感追踪器。若用 Lab 的 A 键录制，请关闭客户端的 `Switch w/ A Button`，避免按键暂停数据发送。
+4. 先使用下方只读预览，分别检查左右手柄位姿、扳机和侧握。扳机控制同侧 Revo2 触觉版的拇指和中、无名、小指，侧握控制食指。触觉传感器数据尚未接入采集。任一手柄的数据超过 100 毫秒未更新或位姿无效，工作站会取消跟随。恢复后须重新对齐并手动启用。
 
 ## 现场只读检查
 
 复制 [preview.json](configs/preview.json)，核对 `interface`、`pc2`、真机专用 `root` 及 `xr`。在工作站环境安装 `python -m pip install './g1d[robot]'`，另行准备匹配的 Unitree SDK2 Python、CycloneDDS 和 `logging_mp`。
 
-只读模式 `preview` 不允许使能跟随。核对 PC2 双目 1280×480、双腕各 640×480 的 JPEG 流与左右映射，检查双臂关节顺序、BrainCo 型号与反馈、手柄坐标和方向。现场须验证唯一控制源、独立急停及机器人侧掉线处置，再由现场人员进行低速验收。网页停止跟随仅停止下发目标。录制开关只管理数据，不接管机器人。PICO 右手柄 A 键需显式开启，用于开始和结束录制，结束后仍需复核。
+只读模式 `preview` 不允许使能跟随。核对 PC2 双目 1280×480、双腕各 640×480 的 JPEG 流与左右映射，检查 G1-D U10 双臂关节顺序、BrainCo Revo2 触觉版型号与反馈、手柄坐标和方向。现场须验证唯一控制源、独立急停及机器人侧掉线处置，再由现场人员进行低速验收。网页停止跟随仅停止下发目标。录制开关只管理数据，不接管机器人。PICO 右手柄 A 键需显式开启，用于开始和结束录制，结束后仍需复核。
 
 ## 离线回归
 
