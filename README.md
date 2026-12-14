@@ -4,6 +4,8 @@
 
 OnboardMimic-G1-D 是面向 Unitree **G1-D 旗舰版 U10 双臂**与 **BrainCo Revo2 触觉版双手**的 Linux 遥操作与示教数据采集工作站。[引用本项目](#引用)
 
+**上游项目** [https://github.com/LambdaHumanoid/OnboardMimic](https://github.com/LambdaHumanoid/OnboardMimic)
+
 > **验证边界：** 已完成软件测试、模拟输入回调测试和 MuJoCo 双臂闭环检查；没有连接 PICO 头显或 G1-D 真机做实机验收。因此这些结果不代表硬件已认证，也不能替代现场风险评估。
 
 ## 与上游项目的关系
