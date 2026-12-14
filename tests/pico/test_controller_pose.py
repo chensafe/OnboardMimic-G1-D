@@ -1,7 +1,11 @@
+import json
+from pathlib import Path
+import tempfile
 import unittest
 from types import SimpleNamespace
-from unittest.mock import Mock
+from unittest.mock import Mock, patch
 
+from onboardmimic.inputs.pico import receiver
 from onboardmimic.inputs.pico.receiver import Monitor, ROLES, SDKReader
 
 
@@ -38,6 +42,33 @@ class ControllerPoseTests(unittest.TestCase):
         self.assertFalse(status['dual_controller_ready'])
         self.assertFalse(status['streams']['left_controller']['fresh'])
         self.assertTrue(status['streams']['right_controller']['fresh'])
+
+    def test_slow_sdk_read_does_not_renew_controller_freshness(self):
+        sdk = self.controllers()
+        sdk.init, sdk.close = Mock(), Mock()
+        clock = Mock()
+        clock.monotonic.return_value = 1.
+        clock.monotonic_ns.return_value = 1_000_000_000
+        clock.time.return_value = 1.
+        def slow_grip():
+            clock.monotonic.return_value = 1.12
+            clock.monotonic_ns.return_value = 1_120_000_000
+            return .6
+        sdk.get_right_grip = slow_grip
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp)/'pico.json'
+            argv = ['receiver', '--source', 'sdk', '--controllers-only', '--status', str(path), '--duration', '.1']
+            snapshots = []
+            clock.sleep.side_effect = lambda _: snapshots.append(json.loads(path.read_text()))
+            with patch('sys.argv', argv), patch.object(receiver, 'time', clock), \
+                    patch.object(receiver.importlib, 'import_module', return_value=sdk):
+                receiver.main()
+            status, = snapshots
+            left = status['streams']['left_controller']
+            self.assertEqual(left['age_ms'], 120)
+            self.assertFalse(status['dual_controller_ready'])
+            self.assertIsNone(left['payload'])
+            self.assertFalse(json.loads(path.read_text())['receiver_running'])
 
     def test_missing_controller_sdk_method_is_reported(self):
         for name in ('get_left_controller_timestamp_ns', 'get_right_grip', 'get_A_button'):

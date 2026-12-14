@@ -57,6 +57,9 @@ class Monitor:
         if not controllers_only:names=('head','body','motion')+names
         self.streams={name:Stream() for name in names}
     def ingest(self,sample,now):
+        self.update(sample,now)
+        return self.status(now)
+    def update(self,sample,now):
         for name,stream in self.streams.items():
             try:
                 x=sample.get(name)
@@ -86,7 +89,6 @@ class Monitor:
                 stream.update(x['timestamp_ns'],payload,now)
             except (KeyError,TypeError,ValueError) as exc:
                 stream.error=str(exc);stream.payload=None
-        return self.status(now)
     def status(self,now):
         streams={name:s.status(now,self.max_age) for name,s in self.streams.items()}
         if self.controllers_only:
@@ -149,9 +151,10 @@ class SDKReader:
             except Exception:sample[name]=None
         return sample
 
-def write_status(path,value):
+def write_status(path,value,updated_ns=None):
     path=Path(path);path.parent.mkdir(parents=True,exist_ok=True)
-    value=dict(value,updated_at_unix=time.time(),updated_monotonic_ns=time.monotonic_ns(),receiver_session=RECEIVER_SESSION)
+    if updated_ns is None:updated_ns=time.monotonic_ns()
+    value=dict(value,updated_at_unix=time.time(),updated_monotonic_ns=updated_ns,receiver_session=RECEIVER_SESSION)
     temp=path.with_suffix(path.suffix+'.tmp');temp.write_text(json.dumps(value,ensure_ascii=False,allow_nan=False)+'\n');os.replace(temp,path)
 
 def main():
@@ -186,10 +189,14 @@ def main():
             sdk=reader.sdk
             sdk.init();start=time.monotonic();last_save=-1
             while a.duration==0 or time.monotonic()-start<a.duration:
-                now=time.monotonic()-start;sample=reader.read();status=monitor.ingest(sample,now)
+                now=time.monotonic()-start;sample=reader.read();monitor.update(sample,now)
                 if record:record.write(json.dumps(dict(elapsed_s=now,sample=sample),allow_nan=False)+'\n')
-                status.update(data_source='sdk',receiver_running=True)
-                if now-last_save>=.02:write_status(a.status,status);last_save=now
+                if now-last_save>=.02:
+                    # Include SDK read time and anchor consumer age checks to the same instant.
+                    updated_ns=time.monotonic_ns()
+                    status=monitor.status(updated_ns/1e9-start)
+                    status.update(data_source='sdk',receiver_running=True)
+                    write_status(a.status,status,updated_ns);last_save=now
                 time.sleep(.01)
             # On exit don't leave a fresh-looking capture artifact.
             status=monitor.status(time.monotonic()-start+monitor.max_age+1)
