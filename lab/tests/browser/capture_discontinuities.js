@@ -1,11 +1,11 @@
 // Exercise production collection rendering with synthetic status, no robot access.
 const fs=require('node:fs'),vm=require('node:vm'),assert=require('node:assert/strict');
 const nodes=new Map(),listeners={};
-const node=id=>{if(!nodes.has(id))nodes.set(id,{dataset:{},textContent:'',setAttribute(){},replaceChildren(){},append(){},appendChild(){}});return nodes.get(id)};
+const node=id=>{if(!nodes.has(id))nodes.set(id,{dataset:{},textContent:'',addEventListener(){},setAttribute(){},replaceChildren(){},append(){},appendChild(){}});return nodes.get(id)};
 let language='zh',timer,posts=0;
 const status={enabled:true,state:'recording',tasks:[],pending:[],counts:{},camera:{ready:true},discontinuities:{count:1,failed:0,recent:[{state:'saving',previous_index:46864,index:46866,detected_realtime_ns:1e18}]}};
 const ctx={console,Date,AbortSignal,CustomEvent:class{},setTimeout:f=>{timer=f;},
- document:{getElementById:node,createElement:()=>node(Symbol()),documentElement:{lang:'zh-CN'},dispatchEvent(){},addEventListener:(k,v)=>listeners[k]=v},
+ document:{getElementById:node,createElement:()=>node(Symbol()),body:{dataset:{}},documentElement:{lang:'zh-CN'},dispatchEvent(){},addEventListener:(k,v)=>listeners[k]=v},
  window:{labLanguage:{text:(zh,en)=>language==='zh'?zh:en,error:x=>x,showError:(el,x)=>el.textContent=x}},
  fetch:async(url,opts)=>{if(opts?.method==='POST')posts++;return {ok:true,json:async()=>url==='/api/collection'?status:{lab:{record_ready:true},telemetry:{fresh:true,valid:true}}};}};
 const code=fs.readFileSync('lab/src/onboardmimic_lab/static/collection.js','utf8');

@@ -14,7 +14,7 @@ const fs=require('node:fs'),vm=require('node:vm'),assert=require('node:assert/st
   }};
   vm.createContext(ctx);
   vm.runInContext(`let token='obsolete',busy=false,busyAction='',generation=0,requestError='',errorScope='',latest=null,revision=0,selected='episode',segment=0,error='',data={},segments=[],verified=null,owner='fixture',value={status:{plan_id:'plan',run_id:1}};
-   const t=x=>x,scope=()=>'',render=()=>{},taskFields=()=>{},$=()=>({}),window={labLanguage:{showError(){}}};
+   const t=x=>x,scope=()=>'',render=()=>{},taskFields=()=>{},$=()=>({addEventListener(){}}),window={labLanguage:{showError(){}}};
    ${src.slice(begin,end)}
    globalThis.invoke=()=>${native?"post('real_load')":"command('inspect')"};`,ctx);
   await ctx.invoke();token='two';await ctx.invoke();

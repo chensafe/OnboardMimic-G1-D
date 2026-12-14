@@ -1,9 +1,9 @@
 const fs=require('node:fs'),vm=require('node:vm'),assert=require('node:assert/strict');
-const nodes=new Map();const node=id=>{if(!nodes.has(id))nodes.set(id,{dataset:{},textContent:'',value:'',setAttribute(){},replaceChildren(){},append(){},appendChild(){}});return nodes.get(id)};
+const nodes=new Map();const node=id=>{if(!nodes.has(id))nodes.set(id,{dataset:{},textContent:'',addEventListener(){},value:'',setAttribute(){},replaceChildren(){},append(){},appendChild(){}});return nodes.get(id)};
 let timer,fail=true,commandFailure=false,lateReject,delayPoll=false;
 let status={enabled:true,state:'idle',tasks:[],pending:[],counts:{},camera:{ready:true}};
 const ctx={console,Date,AbortSignal,CustomEvent:class{},setTimeout:f=>timer=f,
- document:{getElementById:node,createElement:()=>node(Symbol()),documentElement:{lang:'zh-CN'},dispatchEvent(){},addEventListener(){}},
+ document:{getElementById:node,createElement:()=>node(Symbol()),body:{dataset:{}},documentElement:{lang:'zh-CN'},dispatchEvent(){},addEventListener(){}},
  window:{labLanguage:{text:(zh,en)=>zh,error:x=>x,showError:(el,x)=>el.textContent=x||''}},
  fetch:async(url,opts)=>{
   if(url==='/api/session')return {ok:true,json:async()=>({token:'test'})};
