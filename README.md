@@ -2,9 +2,15 @@
 
 [![离线测试](https://github.com/chensafe/OnboardMimic-G1-D/actions/workflows/tests.yml/badge.svg?branch=main)](https://github.com/chensafe/OnboardMimic-G1-D/actions/workflows/tests.yml?query=branch%3Amain)
 
-面向 Unitree **G1-D 旗舰版 U10 双臂**与 **BrainCo Revo2 触觉版双手**的 Linux 桌面遥操作和数据采集模块。它基于 OnboardMimic 增加独立的 `g1d` 工作站，不替换原 G1 服务、机型选择或既有 Lab v2.1 数据路径；G1-D 功能须显式启动，原有入口仍可照常使用。
+OnboardMimic-G1-D 是面向 Unitree **G1-D 旗舰版 U10 双臂**与 **BrainCo Revo2 触觉版双手**的 Linux 遥操作与示教数据采集工作站。[引用本项目](#引用)
 
 > **验证边界：** 已完成软件测试、模拟输入回调测试和 MuJoCo 双臂闭环检查；没有连接 PICO 头显或 G1-D 真机做实机验收。因此这些结果不代表硬件已认证，也不能替代现场风险评估。
+
+## 与上游项目的关系
+
+本项目基于 LambdaHumanoid 的 [OnboardMimic](https://github.com/LambdaHumanoid/OnboardMimic) 独立开发和维护。上游提供面向 G1 的板载部署工具、OM 控制台、PICO 输入接收器和 OnboardMimic Lab 录制与回放功能。
+
+本仓库复用上游控制台、PICO 接收器和 Lab 任务流程，在独立的 [`g1d/`](g1d/) 模块中实现双手柄到 G1-D 双臂和 Revo2 双手的控制映射，并扩展 Lab，支持四路图像采集、示教质量复核和 LeRobot v3.0 导出。G1-D 工作站需单独启动，原 G1 服务、机型选择和 Lab v2.1 数据路径保持不变。
 
 ## 适配目标
 
@@ -72,6 +78,16 @@ python -m unittest -v lab.tests.test_g1d_capture
 ```
 
 GitHub Actions 在 Python 3.8 和 3.10 上运行原项目与 Lab 回归、浏览器脚本和原生组件测试。Python 3.10 还运行 G1-D 工作站专项，覆盖双手柄、四路图像、连续录制及导出前校验。MuJoCo 和外部训练加载器需要额外模型或依赖，单独在本地验证。
+
+## 引用
+
+如果你在研究中使用了 G1-D 工作站或其采集与导出流程，请引用本版本。可通过 GitHub 的 **Cite this repository** 获取基于 [`CITATION.cff`](CITATION.cff) 生成的 APA 或 BibTeX 引文。
+
+> **Jiahui Chen**, Yiming Jiang, & Yilun Chen. (2026). *OnboardMimic-G1-D: A VR Teleoperation and Demonstration Data Collection Platform for Unitree G1-D* [Computer software]. <https://github.com/chensafe/OnboardMimic-G1-D>
+
+如果你也使用了上游的板载部署工具，请同时引用 [OnboardMimic 原项目](https://github.com/LambdaHumanoid/OnboardMimic/blob/main/CITATION.cff)。使用具体控制器或预训练模型时，请按各自作者的说明引用。
+
+> Yiming Jiang, Yilun Chen, & codex. *OnboardMimic: an onboard S0 platform for humanoid robots* [Computer software]. <https://github.com/LambdaHumanoid/OnboardMimic>
 
 ## 项目结构与许可
 

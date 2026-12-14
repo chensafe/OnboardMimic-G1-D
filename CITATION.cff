@@ -1,13 +1,16 @@
 cff-version: 1.2.0
-message: "Cite OnboardMimic for deployment tooling; cite the backend authors for their controller and models."
-title: "OnboardMimic: an onboard S0 platform for humanoid robots"
+message: "Cite this work for the G1-D workstation and data collection workflow. Cite upstream OnboardMimic for onboard deployment tooling and the respective authors for controllers and models."
+title: "OnboardMimic-G1-D: A VR Teleoperation and Demonstration Data Collection Platform for Unitree G1-D"
 type: software
 authors:
-  - name: "Yiming Jiang"
+  - given-names: "Jiahui"
+    family-names: "Chen"
+  - given-names: "Yiming"
+    family-names: "Jiang"
     website: "https://iridescentjiang.github.io/"
-  - name: "Yilun Chen"
+  - given-names: "Yilun"
+    family-names: "Chen"
     website: "https://yilunchen.com/about/"
-  - name: "codex"
-    website: "https://openai.com/codex/"
-repository-code: "https://github.com/LambdaHumanoid/OnboardMimic"
+date-released: "2026-12-14"
+repository-code: "https://github.com/chensafe/OnboardMimic-G1-D"
 license: Apache-2.0
