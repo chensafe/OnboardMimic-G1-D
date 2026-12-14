@@ -30,9 +30,28 @@ python -m g1d_station --config g1d/configs/simulate.json
 
 发布前会解码四路视频，检查字段、统计、索引和帧数，并用训练加载器读取 60 维状态和 30×54 动作窗口。训练使用头左及双腕，仅监督双臂和双手。底盘和升降若使用里程计或实测高度回退，会保留来源标记。移动导出目录后需更新 `tabletop.yaml` 内的绝对路径。
 
+## PICO 4 Ultra 双手柄
+
+G1-D 的 `preview` 和 `hardware` 会自动给原 OM 接收器加上 `--controllers-only`。只读取左右手柄，无需填写追踪器序列号或标定全身。原 G1 的接收方式不变。`simulate` 仍使用合成输入。
+
+1. 在 Linux 工作站安装并启动 [XRoboToolkit PC Service](https://github.com/XR-Robotics/XRoboToolkit-PC-Service/releases) 的 x86_64 版本。仓库的 PICO 容器用于 ARM64 机器人，工作站无需运行它。
+2. 在工作站虚拟环境安装带独立手柄时间戳的 Python SDK。若已有适配版，可直接执行下方最后一条命令检查接口。需要重建时，在仓库根目录执行以下命令，需要 Git、C++ 编译器和 Python 开发头文件。
+
+```bash
+sdk_dir=$(mktemp -d)
+git clone https://github.com/XR-Robotics/XRoboToolkit-PC-Service-Pybind.git "$sdk_dir"
+git -C "$sdk_dir" checkout --detach 8941e1dbbf4313fe83846f82984eaa8c992690bf
+python onboardmimic/inputs/pico/patch_sdk.py "$sdk_dir/bindings/py_bindings.cpp"
+python -m pip install --force-reinstall "$sdk_dir"
+python -c 'import xrobotoolkit_sdk as sdk; from onboardmimic.inputs.pico.receiver import SDKReader; SDKReader(sdk, controllers_only=True); print("PICO SDK OK")'
+```
+
+3. 在 PICO 4 Ultra 上打开 [XRoboToolkit 客户端](https://github.com/XR-Robotics/XRoboToolkit-Unity-Client)，连接同一局域网下的 **Linux 工作站 IP**。打开 `Controller` 和 `Send`，`PICO Motion Tracker` 选 `None`。若用 Lab 的 A 键录制，请关闭客户端的 `Switch w/ A Button`，避免按键暂停数据发送。
+4. 先使用下方只读预览，分别检查左右手柄位姿、扳机和侧握。扳机控制同侧 Revo2 的拇指和中、无名、小指，侧握控制食指。任一手柄的数据超过 100 毫秒未更新或位姿无效，工作站会取消跟随。恢复后须重新对齐并手动启用。
+
 ## 现场只读检查
 
-复制 [preview.json](configs/preview.json)，核对 `interface`、`pc2`、真机专用 `root` 及 `xr`。在工作站环境安装 `python -m pip install './g1d[robot]'`，另行准备匹配的 Unitree SDK2 Python、CycloneDDS、`logging_mp` 和支持独立手柄时间戳的 Linux x86_64 XRoboToolkit SDK。PICO 接收器依赖仓库的 [SDK 适配](../onboardmimic/inputs/pico/patch_sdk.py)。确认两只手柄提供位姿、扳机、握把和按键。无需全身体感追踪器。
+复制 [preview.json](configs/preview.json)，核对 `interface`、`pc2`、真机专用 `root` 及 `xr`。在工作站环境安装 `python -m pip install './g1d[robot]'`，另行准备匹配的 Unitree SDK2 Python、CycloneDDS 和 `logging_mp`。
 
 只读模式 `preview` 不允许使能跟随。核对 PC2 双目 1280×480、双腕各 640×480 的 JPEG 流与左右映射，检查双臂关节顺序、BrainCo 型号与反馈、手柄坐标和方向。现场须验证唯一控制源、独立急停及机器人侧掉线处置，再由现场人员进行低速验收。网页停止跟随仅停止下发目标。录制开关只管理数据，不接管机器人。PICO 右手柄 A 键需显式开启，用于开始和结束录制，结束后仍需复核。
 
