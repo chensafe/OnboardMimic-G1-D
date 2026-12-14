@@ -49,10 +49,10 @@ class Batches:
         job = dict(id=uuid.uuid4().hex, ids=[m['id'] for m in rows], task_id=rows[0]['task_id'],
                    state='running', stage='snapshot', indices=[m['episode_index'] for m in rows])
         self.update(job)
-        self.thread = threading.Thread(target=self.run, args=(job,), daemon=True)
+        self.thread = threading.Thread(target=self.run, args=(job, rows), daemon=True)
         self.thread.start()
 
-    def run(self, job):
+    def run(self, job, records):
         log = self.jobs/(job['id']+'.log')
         try:
             config = self.config
@@ -64,14 +64,23 @@ class Batches:
             with tempfile.TemporaryDirectory(dir=self.root) as tmp, log.open('w') as stream:
                 raw, out = Path(tmp)/'snapshot', Path(tmp)/'output'
                 counts = []
-                for i, idx in enumerate(job['indices']):
+                for i, record in enumerate(records):
+                    idx = record['episode_index']
                     src = self.root/'raw'/task/('episode_%04d'%idx)
                     copy = raw/task/('episode_%04d'%i)
                     shutil.copytree(src, copy)
+                    if json.loads((copy/'manifest.json').read_text()) != record:
+                        raise ValueError('raw manifest differs from reviewed episode')
                     data = json.loads((copy/'data.json').read_text())
+                    if len(data['data']) != record['counts']['frames']:
+                        raise ValueError('raw frame count differs from reviewed episode')
+                    if data['info']['simulated'] is not record['simulated']:
+                        raise ValueError('raw source differs from reviewed episode')
                     from .adapters.g1d_capture import validate_frame
                     previous = None
                     for n, row in enumerate(data['data']):
+                        if row['session_id'] != record['session_id'] or row['simulated'] is not record['simulated']:
+                            raise ValueError('wrong raw frame session or source')
                         paths = ['colors/%06d_color_%d.jpg'%(n,k) for k in range(4)]
                         if row['idx'] != n or any(row['colors']['color_'+str(k)] != p for k,p in enumerate(paths)):
                             raise ValueError('invalid raw frame index or path')

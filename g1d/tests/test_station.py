@@ -10,12 +10,60 @@ import numpy as np
 from g1d_station.cameras import split_head, CameraSet
 from g1d_station.robot import Feedback, limited
 from g1d_station.station import Station
-from onboardmimic_lab.adapters.g1d_capture import validate_frame
+from onboardmimic_lab.adapters.g1d_capture import Episode, validate_frame
 from onboardmimic_lab.controller_input import read_controllers
+from onboardmimic_lab.dataset_io import write_json
+from onboardmimic_lab.g1d_export import Batches
 from onboardmimic.inputs.pico.receiver import Monitor, write_status
 
 
 class StationTests(unittest.TestCase):
+    def test_export_rejects_inconsistent_snapshot_before_conversion(self):
+        station = Station({'mode':'simulate'}, 'x'*32)
+        station.tick()
+        station.command({'action':'align'})
+        station.command({'action':'enable'})
+        frame, images = station.tick()
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            episode = Episode(root/'raw/pick/episode_0000', dict(
+                id='a', task_id='pick', episode_index=0, task='pick', task_name='cup',
+                simulated=True, session_id=station.session))
+            for i in range(31):
+                row = copy.deepcopy(frame)
+                row['monotonic_ns'] += i*33_333_333
+                for camera in row['cameras']:
+                    camera.update(received_ns=row['monotonic_ns'], source=row['monotonic_ns'])
+                for key in ('states', 'actions'):
+                    row[key]['unifolm']['timestamp'] += i/30
+                episode.append(row, images)
+            episode.finish(None)
+            episode.meta['status'] = 'success'
+            write_json(episode.path/'manifest.json', episode.meta)
+            (root/'quality/pick').mkdir(parents=True)
+            write_json(root/'quality/pick/episode_0000.json', episode.meta)
+            batches = Batches(root, dict(training=tmp, xr=tmp, python='unused'))
+            path = episode.path/'data.json'
+            original = json.loads(path.read_text())
+            for problem in ('frame count', 'session', 'source', 'manifest'):
+                with self.subTest(problem=problem):
+                    data = copy.deepcopy(original)
+                    if problem == 'frame count':
+                        data['data'].pop()
+                    elif problem == 'session':
+                        data['data'][0]['session_id'] = 'other'
+                    elif problem == 'source':
+                        data['info']['simulated'] = False
+                    else:
+                        write_json(episode.path/'manifest.json', dict(episode.meta, id='other'))
+                    write_json(path, data)
+                    batches.start(['a'])
+                    batches.close()
+                    job = batches.status()[-1]
+                    self.assertEqual(job['state'], 'failed')
+                    self.assertEqual(job['stage'], 'snapshot')
+                    self.assertIn(problem, job['error'])
+
     def test_stereo_and_stale(self):
         image = np.zeros((480,1280,3), np.uint8)
         image[:,640:] = 255
