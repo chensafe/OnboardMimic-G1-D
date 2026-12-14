@@ -7,6 +7,8 @@ import sys
 import tempfile
 import time
 import unittest
+from contextlib import ExitStack
+from unittest.mock import patch
 from urllib.error import HTTPError
 from urllib.request import Request, urlopen
 
@@ -18,6 +20,20 @@ def free_port():
 
 
 class WorkstationTest(unittest.TestCase):
+    def test_preview_starts_original_receiver_in_dual_controller_mode(self):
+        from g1d_station.__main__ import launch
+        with tempfile.TemporaryDirectory() as tmp, ExitStack() as stack:
+            cfg = dict(mode='preview', root=tmp, xr=tmp, lab_port=free_port())
+            stack.enter_context(patch.object(sys, 'path', sys.path.copy()))
+            stack.enter_context(patch('g1d_station.__main__.Station'))
+            stack.enter_context(patch('g1d_station.__main__.make_server'))
+            start = stack.enter_context(patch('g1d_station.__main__.subprocess.Popen', side_effect=InterruptedError))
+            with self.assertRaises(InterruptedError):
+                launch(cfg, Path(tmp), stack)
+            command = start.call_args.args[0]
+            self.assertEqual(command[2], 'onboardmimic.inputs.pico.receiver')
+            self.assertIn('--controllers-only', command)
+
     def test_console_and_collection(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)

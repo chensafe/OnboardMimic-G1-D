@@ -1,6 +1,8 @@
 import copy
 import json
 import time
+import tempfile
+from pathlib import Path
 import unittest
 from unittest.mock import Mock
 import cv2
@@ -9,6 +11,8 @@ from g1d_station.cameras import split_head, CameraSet
 from g1d_station.robot import Feedback, limited
 from g1d_station.station import Station
 from onboardmimic_lab.adapters.g1d_capture import validate_frame
+from onboardmimic_lab.controller_input import read_controllers
+from onboardmimic.inputs.pico.receiver import Monitor, write_status
 
 
 class StationTests(unittest.TestCase):
@@ -79,6 +83,36 @@ class StationTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, 'missing left'):
             s.tick()
         s.robot.output.send.assert_not_called()
+
+    def test_dual_controller_station_and_record_shortcut(self):
+        s = Station({'mode':'simulate'}, 'x'*32)
+        s.sim = False
+        monitor = Monitor({}, controllers_only=True)
+        sample = {side+'_controller': dict(timestamp_ns=i+10, pose=[i,0,0,0,0,0,1],
+                                          trigger=.2+i*.5, squeeze=.4, primary=bool(i))
+                  for i, side in enumerate(('left','right'))}
+        with tempfile.TemporaryDirectory() as tmp:
+            s.pico = Path(tmp)/'pico.json'
+            def publish(elapsed):
+                status = monitor.ingest(sample, elapsed)
+                write_status(s.pico, dict(status, data_source='sdk', receiver_running=True))
+            publish(0)
+            inputs = s.read_inputs()
+            self.assertEqual(s.stamps, [10,11])
+            self.assertEqual([i['trigger'] for i in inputs], [.2,.7])
+            buttons = read_controllers(s.pico)
+            self.assertTrue(buttons['right']['primary'])
+            self.assertFalse(buttons['left']['primary'])
+            s.follow.align(inputs, [np.eye(4),np.eye(4)])
+            s.follow.enable()
+            sample['right_controller']['timestamp_ns'] += 1
+            publish(.101)
+            with self.assertRaisesRegex(ValueError, 'missing left') as error:
+                s.read_inputs()
+            s.fault(error.exception)
+            self.assertFalse(s.follow.enabled)
+            self.assertIsNone(s.follow.origin)
+            self.assertNotIn('left', read_controllers(s.pico))
 
     def test_preview_and_disconnect(self):
         s = Station({'mode':'simulate'}, 'x'*32)

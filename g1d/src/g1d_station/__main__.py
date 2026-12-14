@@ -56,7 +56,8 @@ def launch(config, runtime, stack):
     stopped = threading.Event()
     if not simulated:
         lab['pico_status_file'] = config['pico_status_file']
-        start('onboardmimic.inputs.pico.receiver','--source','sdk','--duration','0','--status',lab['pico_status_file'])
+        start('onboardmimic.inputs.pico.receiver','--source','sdk','--controllers-only',
+              '--duration','0','--status',lab['pico_status_file'])
         threading.Thread(target=station.cameras.receive, args=(config['pc2'],stopped),daemon=True).start()
     path = runtime/'lab.json'
     path.write_text(json.dumps(lab))
