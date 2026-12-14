@@ -21,6 +21,11 @@ jobs:
         with:
           node-version: "22"
       - run: bash scripts/test.sh --all
+      - name: G1-D workstation and simulated collection
+        if: matrix.python == '3.10'
+        run: |
+          python -m pip install opencv-python-headless==4.11.0.86
+          PYTHONPATH=.:g1d/src:lab/src python -m unittest discover -s g1d/tests -v
       - name: Console and Lab browser regression tests
         run: |
           for test in tests/browser/*.js lab/tests/browser/*.js; do node "$test"; done
