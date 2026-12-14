@@ -22,11 +22,28 @@ python -m g1d_station --config g1d/configs/simulate.json
 
 模拟配置默认保存到 `~/onboardmimic-data/g1d-simulation`。模拟、真机、原 Lab 分别使用不同目录。第一次使用时选空目录，至少预留 2 GiB。四路 JPEG、批次快照和视频还会占用额外空间。
 
-- `raw/<任务 ID>/episode_0000/` 存放 `data.json` 和 `colors/`，四路依次为头左、头右、左腕、右腕。目标为 640×480、30 Hz。相机时间为工作站接收时间，不能用它推断曝光同步。状态和动作包含手部 6 路控制/反馈；当前不采集 Revo2 触觉传感器值，原始记录的 `tactiles` 字段为 `null`。
+- `raw/<任务 ID>/episode_0000/` 存放 `manifest.json`、`data.json` 和 `colors/`。`color_0` 至 `color_3` 依次为头左、头右、左腕、右腕。采集目标为每路 640×480、30 Hz。相机时间为工作站接收时间，不能用它推断曝光同步。
 - `quality/<任务 ID>/episode_0000.json` 记录任务结果、帧数、实际频率、回退来源和异常。异常中断后先在 `pending` 中复核，避免直接将残缺记录用于训练。
 - `exports/<批次 ID>/` 存放编号映射 `mapping.json`、LeRobot v3.0 数据和桌面任务配置 `G1_DU10_BrainCo/<任务 ID>/tabletop.yaml`。转换日志在 `batches/`。每次导出新建批次，失败后保留原记录和旧批次。
 
+### 如何读一帧示教
+
+`data.json` 的 `info` 记录图像规格和来源，`text` 保存任务描述，`data` 按帧排列。每帧的 `colors` 指向相对路径，`states` 和 `actions` 各自包含供转换器读取的 `unifolm` 字段。
+
+| 字段 | 含义 |
+|---|---|
+| `states` | 双臂关节反馈、双手各 6 路反馈和本体状态。模拟模式使用合成值。 |
+| `actions` | 双臂逆解和手柄映射得到的目标。训练使用限速前的末端位姿和手指目标。 |
+| `dispatched` | 硬件模式下记录该帧对应的限速后指令、序号和发送时间。判断机器人实际到达的位置还要查看反馈。模拟模式为 `null`。 |
+| `tactiles` | 当前为 `null`，尚未采集 Revo2 触觉传感器数据。 |
+
+### 批量导出与排查
+
 把 [preview.json](configs/preview.json) 中的 `export` 对象复制到自己的模拟配置里，保持 `mode` 为 `simulate`。`python` 指向安装好 UnifoLM-WLA、LeRobot v3 数据支持、PyTorch 及视频解码依赖的独立 Python 解释器。`training` 指向含 `extensions/data/xr_to_lerobot.py` 的 UnifoLM-WLA 目录，`xr` 指向含 `g1d_unifolm_example/` 和 `assets/g1/` 的适配版 xr-teleoperate 目录。无需启动旧遥操程序。未配置 `export` 时仍可录制。
+
+每批仅选择同一任务下 `status` 为 `success`、`issues` 为空且每条至少 30 帧的记录。可在模拟模式连续录三条，把第二条标记为失败，导出第一条和第三条。在新任务中，`mapping.json` 的 `indices` 应为 `[0, 2]`，`frames` 应与两条质量记录中的 `counts.frames` 一致。
+
+若批次停在 `snapshot` 阶段并显示 `failed`，先看 `batches/<批次 ID>.json` 的 `error`。工作站会核对原始清单与质量记录，并检查帧数、会话、模拟来源和四路图像。发现差异时请保留原件，核对备份或重新采集。进入转换阶段后，外部工具的输出写入同名 `.log` 文件。
 
 发布前会解码四路视频，检查字段、统计、索引和帧数，并用训练加载器读取 60 维状态和 30×54 动作窗口。训练使用头左及双腕，仅监督双臂和双手。底盘和升降若使用里程计或实测高度回退，会保留来源标记。移动导出目录后需更新 `tabletop.yaml` 内的绝对路径。
 
@@ -59,11 +76,13 @@ python -c 'import xrobotoolkit_sdk as sdk; from onboardmimic.inputs.pico.receive
 
 ## 离线回归
 
-在 OM 原测试环境执行 `PYTHON=python3 bash scripts/test.sh --all`。在上述工作站环境，从仓库根目录单独执行以下命令。两套测试均不需要接入真机。
+在 OM 原测试环境执行 `PYTHON=python3 bash scripts/test.sh --all`。在上述工作站环境，从仓库根目录单独执行以下命令。两套测试均不需要接入真机。工作站专项会启动本地模拟服务，测试连续录制和复核，并检查导出前能否拦截截短的记录、错误会话及来源不一致的样本。实际转换与训练加载需另配上面的导出环境。
 
 ```bash
+export PYTHONPATH="$PWD:$PWD/g1d/src:$PWD/lab/src${PYTHONPATH:+:$PYTHONPATH}"
 python -m unittest discover -s g1d/tests -v
-python -m unittest -v tests.pico.test_controller_pose lab.tests.test_g1d_capture
+python -m unittest discover -s tests/pico -t . -v
+python -m unittest -v lab.tests.test_g1d_capture
 ```
 
 ## 可选的 MuJoCo 双臂闭环检查

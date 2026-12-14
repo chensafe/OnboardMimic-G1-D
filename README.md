@@ -1,5 +1,7 @@
 # OnboardMimic-G1-D
 
+[![离线测试](https://github.com/chensafe/OnboardMimic-G1-D/actions/workflows/tests.yml/badge.svg?branch=main)](https://github.com/chensafe/OnboardMimic-G1-D/actions/workflows/tests.yml?query=branch%3Amain)
+
 面向 Unitree **G1-D 旗舰版 U10 双臂**与 **BrainCo Revo2 触觉版双手**的 Linux 桌面遥操作和数据采集模块。它基于 OnboardMimic 增加独立的 `g1d` 工作站，不替换原 G1 服务、机型选择或既有 Lab v2.1 数据路径；G1-D 功能须显式启动，原有入口仍可照常使用。
 
 > **验证边界：** 已完成软件测试、模拟输入回调测试和 MuJoCo 双臂闭环检查；没有连接 PICO 头显或 G1-D 真机做实机验收。因此这些结果不代表硬件已认证，也不能替代现场风险评估。
@@ -23,7 +25,13 @@ export PYTHONPATH="$PWD${PYTHONPATH:+:$PYTHONPATH}"
 python -m g1d_station --config g1d/configs/simulate.json
 ```
 
-打开 <http://127.0.0.1:8769>。确认页面显示“模拟设备”且四路画面带有 `SIM` 标识，再按页面流程对齐手柄、启用模拟跟随并录制。仿真无需连接 PICO 或机器人；**模拟模式不接受 PICO A 键**。停止时先在页面停止跟随，再在终端按 `Ctrl+C`。
+打开 <http://127.0.0.1:8769>。模拟模式使用合成输入和四路测试图，无需连接 PICO 或机器人。请用网页按钮录制，PICO A 键在此模式下不可用。
+
+1. 确认页面显示“模拟设备”，四幅画面都有 `SIM` 标识。点击“对齐双手柄”，再点击“启用跟随”。
+2. 在 Lab 填写任务目标，开始录制。等页面显示至少 30 帧后结束录制，点击“标记成功”。
+3. 在下方记录列表检查帧数和实际频率。结束试用时先点击“停止跟随”，再在终端按 `Ctrl+C`。
+
+若要测试双臂运动和跟踪误差，请单独运行 [MuJoCo 闭环检查](g1d/README.md#可选的-mujoco-双臂闭环检查)。
 
 ## PICO 双手柄与真机准备
 
@@ -44,24 +52,26 @@ SDK 锁定版本、构建步骤、配置项和只读检查说明见 [G1-D 工作
 - `quality/<任务 ID>/episode_0000.json`：任务结果、帧数、频率、回退来源及异常。异常中断记录应先在 `pending` 中复核。
 - `exports/<批次 ID>/`：批次映射 `mapping.json`、LeRobot v3.0 数据和 `G1_DU10_BrainCo/<任务 ID>/tabletop.yaml`；转换日志保存在 `batches/`。
 
-数据采集可独立于训练转换运行。导出需另外配置兼容的 UnifoLM-WLA、LeRobot v3、PyTorch、视频解码依赖及适配版 `xr-teleoperate`；完整路径和验证项见[详细指南](g1d/README.md)。失败样本会保留并标注，不应未经复核直接用于训练。
+**只录制时无需安装训练环境。** 批量导出时，请勾选同一任务中已标记成功、无质量异常且每条至少 30 帧的记录。失败样本仍保留原件。导出器会在转换前核对复核记录、原始清单、帧数、会话和模拟来源。[工作站指南](g1d/README.md#数据和训练环境)介绍了动作标签、转换环境和失败排查方法。
 
 ## 离线测试
 
-在项目原测试环境运行完整回归：
+在已安装[离线测试依赖](.github/workflows/tests.yml)的 Linux 环境运行原项目和 Lab 回归。
 
 ```bash
 PYTHON=python3 bash scripts/test.sh --all
 ```
 
-G1-D 工作站环境的专项测试：
+在上面的工作站虚拟环境中，从仓库根目录运行 G1-D 专项和 PICO、Lab 相关用例。使用源码路径可以直接测试本地修改。
 
 ```bash
+export PYTHONPATH="$PWD:$PWD/g1d/src:$PWD/lab/src${PYTHONPATH:+:$PYTHONPATH}"
 python -m unittest discover -s g1d/tests -v
-python -m unittest -v tests.pico.test_controller_pose lab.tests.test_g1d_capture
+python -m unittest discover -s tests/pico -t . -v
+python -m unittest -v lab.tests.test_g1d_capture
 ```
 
-最近一次 Ubuntu 22.04 x86_64 软件回归中，项目测试 **711 项通过**；OML 一致性检查、G1-D 专项 10 项、锁定版本 XRoboToolkit SDK 的模拟手柄回调检查及 MuJoCo 双臂闭环检查通过。SDK 回调与 MuJoCo 使用模拟数据，不是实机测试；MuJoCo 的参考手部模型也不等同于 BrainCo 手部动力学。
+GitHub Actions 在 Python 3.8 和 3.10 上运行原项目与 Lab 回归、浏览器脚本和原生组件测试。Python 3.10 还运行 G1-D 工作站专项，覆盖双手柄、四路图像、连续录制及导出前校验。MuJoCo 和外部训练加载器需要额外模型或依赖，单独在本地验证。
 
 ## 项目结构与许可
 
