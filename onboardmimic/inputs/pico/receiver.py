@@ -44,14 +44,18 @@ class Stream:
                     payload=self.payload if fresh else None)
 
 class Monitor:
-    def __init__(self,config):
-        self.roles=config.get('roles',{})
-        if set(self.roles)!=set(ROLES) or any(not isinstance(v,str) for v in self.roles.values()):raise ValueError('five explicit tracker roles required')
+    def __init__(self,config,*,controllers_only=False):
+        self.controllers_only=controllers_only
+        self.roles={} if controllers_only else config.get('roles',{})
+        if not controllers_only and (set(self.roles)!=set(ROLES) or any(not isinstance(v,str) for v in self.roles.values())):
+            raise ValueError('five explicit tracker roles required')
         assigned=[v for v in self.roles.values() if v]
         if len(set(assigned))!=len(assigned):raise ValueError('one serial cannot fill two roles')
-        self.max_age=float(config.get('max_age_ms',250))/1000
+        self.max_age=float(config.get('max_age_ms',100 if controllers_only else 250))/1000
         if not .02<=self.max_age<=1:raise ValueError('invalid freshness threshold')
-        self.streams={name:Stream() for name in ('head','body','motion','left_controller','right_controller')}
+        names=('left_controller','right_controller')
+        if not controllers_only:names=('head','body','motion')+names
+        self.streams={name:Stream() for name in names}
     def ingest(self,sample,now):
         for name,stream in self.streams.items():
             try:
@@ -72,6 +76,8 @@ class Monitor:
                     if type(grip) in (float,int) and 0<=grip<=1:
                         try:payload.update(pose=pose(x.get('pose')),squeeze=float(grip))
                         except (TypeError,ValueError):pass
+                    if self.controllers_only and 'pose' not in payload:
+                        raise ValueError('invalid controller pose or grip')
                 else:
                     serials=x['serials'];poses=x['poses']
                     if len(serials)!=len(poses) or not 1<=len(serials)<=16:raise ValueError('invalid tracker count')
@@ -83,6 +89,10 @@ class Monitor:
         return self.status(now)
     def status(self,now):
         streams={name:s.status(now,self.max_age) for name,s in self.streams.items()}
+        if self.controllers_only:
+            return dict(mode='receive_only',robot_output_enabled=False,calibrated=False,
+                        streams=streams,missing_roles=[],five_tracker_capture_ready=False,body_capture_ready=False,
+                        dual_controller_ready=all(s['fresh'] for s in streams.values()))
         trackers=streams['motion']['payload'] or {}
         missing=[role for role,serial in self.roles.items() if not serial or serial not in trackers]
         return dict(mode='receive_only',robot_output_enabled=False,calibrated=False,
@@ -94,7 +104,16 @@ class Monitor:
                     note='Freshness is local time since device timestamp changed, not end-to-end latency.')
 
 class SDKReader:
-    def __init__(self,sdk):self.sdk=sdk
+    def __init__(self,sdk,*,controllers_only=False):
+        self.sdk=sdk
+        self.controllers_only=controllers_only
+        if controllers_only:
+            required=['get_X_button','get_A_button']
+            for side in ('left','right'):
+                required.extend('get_'+side+'_'+key for key in ('controller_timestamp_ns','controller_pose','trigger','grip'))
+            missing=[key for key in required if not callable(getattr(sdk,key,None))]
+            if missing:
+                raise RuntimeError('XRoboToolkit SDK missing '+', '.join(missing)+'; rebuild with patch_sdk.py')
     def coherent(self,stamp,getter):
         # SDK getters lock separately. A new frame can arrive between calls;
         # retry the entire read, never attach a new timestamp to old payload.
@@ -115,10 +134,12 @@ class SDKReader:
         return data
     def read(self):
         s=self.sdk;sample={}
-        getters={
-            'head':(s.get_head_timestamp_ns,lambda:dict(pose=s.get_headset_pose())),
-            'body':(s.get_body_timestamp_ns,lambda:dict(poses=s.get_body_joints_pose()) if s.is_body_data_available() else {}),
-            'motion':(s.get_motion_timestamp_ns,lambda:dict(serials=s.get_motion_tracker_serial_numbers(),poses=s.get_motion_tracker_pose()))}
+        getters={}
+        if not self.controllers_only:
+            getters={
+                'head':(s.get_head_timestamp_ns,lambda:dict(pose=s.get_headset_pose())),
+                'body':(s.get_body_timestamp_ns,lambda:dict(poses=s.get_body_joints_pose()) if s.is_body_data_available() else {}),
+                'motion':(s.get_motion_timestamp_ns,lambda:dict(serials=s.get_motion_tracker_serial_numbers(),poses=s.get_motion_tracker_pose()))}
         for side in ('left','right'):
             # Older SDKs keep body/bare-hand operation but report controllers unavailable.
             clock=getattr(s,'get_'+side+'_controller_timestamp_ns',lambda:0)
@@ -135,14 +156,17 @@ def write_status(path,value):
 
 def main():
     p=argparse.ArgumentParser(description=__doc__)
-    p.add_argument('--config',type=Path,default=Path(__file__).with_name('devices.example.json'))
+    p.add_argument('--config',type=Path)
+    p.add_argument('--controllers-only',action='store_true',help='Require two 6DoF controllers without body or tracker data')
     p.add_argument('--source',choices=['sdk','replay'],required=True)
     p.add_argument('--replay',type=Path);p.add_argument('--record',type=Path)
     p.add_argument('--status',type=Path,default=Path('runs/pico-status.json'))
     p.add_argument('--duration',type=float,default=60,help='Seconds; 0 keeps receive-only monitoring running')
     a=p.parse_args()
     if not math.isfinite(a.duration) or not 0<=a.duration<=3600:p.error('duration must be 0..3600 seconds')
-    monitor=Monitor(json.loads(a.config.read_text()));sdk=None;record=None
+    if not a.config and not a.controllers_only:a.config=Path(__file__).with_name('devices.example.json')
+    monitor=Monitor(json.loads(a.config.read_text()) if a.config else {},controllers_only=a.controllers_only)
+    sdk=None;record=None
     try:
         if a.record:
             a.record.parent.mkdir(parents=True,exist_ok=True);record=a.record.open('x')
@@ -158,8 +182,9 @@ def main():
             status.update(data_source='replay',receiver_running=False)
             write_status(a.status,status)
         else:
-            sdk=importlib.import_module('xrobotoolkit_sdk')
-            sdk.init();reader=SDKReader(sdk);start=time.monotonic();last_save=-1
+            reader=SDKReader(importlib.import_module('xrobotoolkit_sdk'),controllers_only=a.controllers_only)
+            sdk=reader.sdk
+            sdk.init();start=time.monotonic();last_save=-1
             while a.duration==0 or time.monotonic()-start<a.duration:
                 now=time.monotonic()-start;sample=reader.read();status=monitor.ingest(sample,now)
                 if record:record.write(json.dumps(dict(elapsed_s=now,sample=sample),allow_nan=False)+'\n')
@@ -169,7 +194,8 @@ def main():
             # On exit don't leave a fresh-looking capture artifact.
             status=monitor.status(time.monotonic()-start+monitor.max_age+1)
             status.update(receiver_running=False,data_source='sdk');write_status(a.status,status)
-        print(json.dumps({k:status[k] for k in ('mode','robot_output_enabled','missing_roles','five_tracker_capture_ready','body_capture_ready')},ensure_ascii=False))
+        keys=('dual_controller_ready',) if a.controllers_only else ('missing_roles','five_tracker_capture_ready','body_capture_ready')
+        print(json.dumps({k:status[k] for k in ('mode','robot_output_enabled')+keys},ensure_ascii=False))
     finally:
         if record:record.close()
         if sdk:

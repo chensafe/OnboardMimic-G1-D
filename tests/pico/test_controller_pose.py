@@ -1,10 +1,51 @@
 import unittest
+from types import SimpleNamespace
 from unittest.mock import Mock
 
 from onboardmimic.inputs.pico.receiver import Monitor, ROLES, SDKReader
 
 
 class ControllerPoseTests(unittest.TestCase):
+    def controllers(self):
+        return SimpleNamespace(
+            get_left_controller_timestamp_ns=lambda: 41, get_right_controller_timestamp_ns=lambda: 42,
+            get_left_controller_pose=lambda: [-.2, 1, 0, 0, 0, 0, 1],
+            get_right_controller_pose=lambda: [.2, 1, 0, 0, 0, 0, 1],
+            get_left_trigger=lambda: .1, get_right_trigger=lambda: .9,
+            get_left_grip=lambda: .4, get_right_grip=lambda: .6,
+            get_X_button=lambda: False, get_A_button=lambda: True)
+
+    def test_controller_only_without_body_sdk_or_tracker_config(self):
+        sdk = self.controllers()
+        reader = SDKReader(sdk, controllers_only=True)
+        monitor = Monitor({}, controllers_only=True)
+        sample = reader.read()
+        self.assertEqual(set(sample), {'left_controller', 'right_controller'})
+        status = monitor.ingest(sample, 0)
+        self.assertEqual(status['missing_roles'], [])
+        self.assertTrue(status['dual_controller_ready'])
+        self.assertFalse(status['five_tracker_capture_ready'])
+        self.assertFalse(status['body_capture_ready'])
+        left, right = (status['streams'][s+'_controller']['payload'] for s in ('left', 'right'))
+        self.assertEqual(left, dict(pose=sdk.get_left_controller_pose(), trigger=.1, squeeze=.4, primary=False))
+        self.assertEqual(right, dict(pose=sdk.get_right_controller_pose(), trigger=.9, squeeze=.6, primary=True))
+        sdk.get_right_grip = lambda: float('nan')
+        sdk.get_right_controller_timestamp_ns = lambda: 43
+        self.assertFalse(monitor.ingest(reader.read(), .01)['streams']['right_controller']['fresh'])
+        sdk.get_right_grip = lambda: .6
+        sdk.get_right_controller_timestamp_ns = lambda: 44
+        status = monitor.ingest(reader.read(), .101)
+        self.assertFalse(status['dual_controller_ready'])
+        self.assertFalse(status['streams']['left_controller']['fresh'])
+        self.assertTrue(status['streams']['right_controller']['fresh'])
+
+    def test_missing_controller_sdk_method_is_reported(self):
+        for name in ('get_left_controller_timestamp_ns', 'get_right_grip', 'get_A_button'):
+            sdk = self.controllers()
+            delattr(sdk, name)
+            with self.assertRaisesRegex(RuntimeError, name):
+                SDKReader(sdk, controllers_only=True)
+
     def test_optional_pose_and_grip_without_trackers(self):
         sdk = Mock()
         sdk.get_left_controller_timestamp_ns.return_value = 42
