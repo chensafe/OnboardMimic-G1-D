@@ -271,6 +271,12 @@ class LifecycleTest(unittest.TestCase):
         self.collector.command(dict(action="start", task="synthetic loopback"))
         udp = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
         try:
+            # start() is asynchronous. Do not spend the short pre-loss video
+            # burst while the collector is still creating the raw episode.
+            deadline = time.monotonic()+5
+            while not self.collector.camera.active and time.monotonic()<deadline:
+                time.sleep(.01)
+            self.assertTrue(self.collector.camera.active, self.collector.status())
             for i, group in enumerate(groups):
                 now, wall = time.monotonic_ns(), time.time_ns()
                 s = sample(i)
@@ -291,7 +297,7 @@ class LifecycleTest(unittest.TestCase):
                 with self.assertRaises(ValueError):
                     self.collector.command(dict(action="save"))
                 return
-            self.assertEqual(self.collector.status()["state"],"recording")
+            self.assertEqual(self.collector.status()["state"],"recording",self.collector.error)
             self.collector.command(dict(action="stop"))
             result = self.wait("review")
             self.assertGreater(result["counts"]["controller.jsonl"], 10)
