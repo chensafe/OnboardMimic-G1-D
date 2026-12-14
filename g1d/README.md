@@ -30,7 +30,9 @@ python -m g1d_station --config g1d/configs/simulate.json
 
 发布前会解码四路视频，检查字段、统计、索引和帧数，并用训练加载器读取 60 维状态和 30×54 动作窗口。训练使用头左及双腕，仅监督双臂和双手。底盘和升降若使用里程计或实测高度回退，会保留来源标记。移动导出目录后需更新 `tabletop.yaml` 内的绝对路径。
 
-## PICO 4 Ultra 双手柄
+## PICO 双手柄
+
+当前实际连接的 PICO 头显型号尚未确认。本模块适配 XRoboToolkit 的双手柄数据接口；软件模拟测试不代表某一具体 PICO 型号已完成实机验证。
 
 G1-D 的 `preview` 和 `hardware` 会自动给原 OM 接收器加上 `--controllers-only`。只读取左右手柄，无需填写追踪器序列号或标定全身。原 G1 的接收方式不变。`simulate` 仍使用合成输入。
 
@@ -46,7 +48,7 @@ python -m pip install --force-reinstall "$sdk_dir"
 python -c 'import xrobotoolkit_sdk as sdk; from onboardmimic.inputs.pico.receiver import SDKReader; SDKReader(sdk, controllers_only=True); print("PICO SDK OK")'
 ```
 
-3. 在 PICO 4 Ultra 上打开 [XRoboToolkit 客户端](https://github.com/XR-Robotics/XRoboToolkit-Unity-Client)，连接同一局域网下的 **Linux 工作站 IP**。打开 `Controller` 和 `Send`，`PICO Motion Tracker` 选 `None`。若用 Lab 的 A 键录制，请关闭客户端的 `Switch w/ A Button`，避免按键暂停数据发送。
+3. 在 PICO 头显上打开 [XRoboToolkit 客户端](https://github.com/XR-Robotics/XRoboToolkit-Unity-Client)，连接同一局域网下的 **Linux 工作站 IP**。打开 `Controller` 和 `Send`，`PICO Motion Tracker` 选 `None`。若用 Lab 的 A 键录制，请关闭客户端的 `Switch w/ A Button`，避免按键暂停数据发送。
 4. 先使用下方只读预览，分别检查左右手柄位姿、扳机和侧握。扳机控制同侧 Revo2 的拇指和中、无名、小指，侧握控制食指。任一手柄的数据超过 100 毫秒未更新或位姿无效，工作站会取消跟随。恢复后须重新对齐并手动启用。
 
 ## 现场只读检查
